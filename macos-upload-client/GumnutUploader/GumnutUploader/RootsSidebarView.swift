@@ -34,6 +34,7 @@ struct RootsSidebarView: View {
                 }
             }
             .listStyle(.sidebar)
+            .accessibilityLabel("Folders")
 
             HStack {
                 Button("Add Folder…", systemImage: "plus") {
