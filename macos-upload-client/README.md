@@ -77,6 +77,11 @@ The project is split into an engine-independent core and the app:
     -scheme GumnutUploader build
   ```
 
+  Every build shares the bundle ID `ai.gumnut.demos.GumnutUploader`, so a
+  development build opens the same sandbox container `state.db` and
+  Keychain API key as any copy you already use. A branch that adds a
+  database migration upgrades that database the first time it runs.
+
 ## Using it (first run)
 
 1. **Connect.** Open **Settings** (⌘,), paste your API key, and click
