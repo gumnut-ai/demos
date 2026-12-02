@@ -9,8 +9,19 @@ struct RootsSidebarView: View {
 
     var body: some View {
         @Bindable var model = model
-        List(selection: $model.selectedRootId) {
-            Section("Folders") {
+        // The header and the Add Folder… bar sit outside the List so only the
+        // rows scroll: a Section header scrolls away with its rows, and an
+        // unbacked safeAreaInset lets rows show through it.
+        VStack(alignment: .leading, spacing: 0) {
+            Text("Folders")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .accessibilityAddTraits(.isHeader)
+                .padding(.horizontal, 18)
+                .padding(.top, 4)
+                .padding(.bottom, 2)
+
+            List(selection: $model.selectedRootId) {
                 ForEach(model.roots, id: \.id) { root in
                     row(for: root)
                         .tag(root.id!)
@@ -22,8 +33,9 @@ struct RootsSidebarView: View {
                         }
                 }
             }
-        }
-        .safeAreaInset(edge: .bottom) {
+            .listStyle(.sidebar)
+            .accessibilityLabel("Folders")
+
             HStack {
                 Button("Add Folder…", systemImage: "plus") {
                     showFolderPicker = true
