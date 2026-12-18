@@ -117,12 +117,13 @@ final class AppModel {
             counts = try store.statusCounts()
             // The upload button's promise must match what runUpload will
             // actually send: scope pending totals to the reviewed run's roots
-            // when a plan exists (cached pending files under other roots are
-            // not part of it).
+            // that are still checked (cached pending files under other roots,
+            // or under roots unchecked since review, are not part of it).
             let planRunId =
                 lastAnalysis?.runId ?? ((try? store.lastCompletedAnalysisRunId()) ?? nil)
             let planRun = planRunId.flatMap { ((try? store.run(id: $0)) ?? nil) }
-            let totals = try store.pendingUploadTotals(rootIds: planRun?.rootIds)
+            let scope = planRun.map { SyncEngine.uploadScope(of: $0, in: roots).compactMap(\.id) }
+            let totals = try store.pendingUploadTotals(rootIds: scope)
             pendingFiles = totals.files
             pendingBytes = totals.bytes
             runs = try store.latestRuns(limit: 100)
@@ -481,12 +482,12 @@ final class AppModel {
             alertMessage = "Run Analyze first — uploads always follow a reviewed plan."
             return
         }
-        // The upload covers the run's recorded roots regardless of the live
-        // included flags, so sandbox access must too — a root unchecked after
-        // review would otherwise be unreadable and silently dropped.
-        let runRootIds = ((try? store?.run(id: runId))?.map(\.rootIds)).map(Set.init)
+        // The upload covers the run's recorded roots that are still checked
+        // (SyncEngine.uploadScope); open sandbox access for exactly those.
+        let run = (try? store?.run(id: runId)) ?? nil
+        let scopeIds = run.map { Set(SyncEngine.uploadScope(of: $0, in: roots).compactMap(\.id)) }
         startRun(accessing: { root in
-            runRootIds.map { root.id.map($0.contains) ?? false } ?? root.included
+            scopeIds.map { root.id.map($0.contains) ?? false } ?? root.included
         }) { engine in
             let result = try await engine.runUpload(continuing: runId)
             await MainActor.run {
@@ -710,7 +711,7 @@ final class AppModel {
         case let engineError as SyncEngineError:
             switch engineError {
             case .noIncludedRoots:
-                return "No folders are included in the scan. Add or check a folder first."
+                return "No folders are checked. Check a folder (and Analyze it if it's new) first."
             case .noReachableRoots(let paths):
                 return "No included folder is reachable right now (is the volume mounted?): "
                     + paths.joined(separator: ", ")

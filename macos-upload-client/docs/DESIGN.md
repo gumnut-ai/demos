@@ -233,6 +233,9 @@ user-authored state.
   scan" checkbox; the checked set is the default next time. Unchecked
   roots keep all their state — file rows, hash cache, exclusions,
   stats — frozen until re-included, and are never treated as missing.
+  An upload covers the analyzed roots that are still checked: unchecking
+  a root after review drops it from that upload (its files stay pending),
+  while checking one after review adds nothing until it is analyzed.
 - **Scoping.** Exclusions are per-root. Stats can be viewed across all
   roots or per root. Each run records which roots participated. The
   target library is a single global setting in v1; the schema leaves

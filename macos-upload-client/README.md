@@ -100,7 +100,9 @@ The project is split into an engine-independent core and the app:
 4. **Review and upload.** Inspect the plan: how many files are already in
    Gumnut, how many are queued to upload (and how many bytes), and
    what's being skipped. Uncheck anything you don't want (exclusions
-   stick for future runs), then click **Upload N (X GB)**. Cancel
+   stick for future runs) — unchecking a whole folder in the sidebar
+   takes it out of this upload too — then click **Upload N (X GB)**.
+   A folder checked after Analyze waits for the next Analyze. Cancel
    is safe at any point — all state lives in SQLite, and the next run
    picks up where you left off.
 
