@@ -88,7 +88,7 @@ struct RootsSidebarView: View {
             )
             .toggleStyle(.checkbox)
             .labelsHidden()
-            .help("Include this folder in the next scan")
+            .help("Include this folder in the next Analyze and Upload")
             .disabled(model.isRunning)
 
             VStack(alignment: .leading, spacing: 2) {

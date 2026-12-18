@@ -461,18 +461,17 @@ public actor SyncEngine {
         guard let run = try store.run(id: runId) else {
             throw SyncEngineError.runNotFound(runId)
         }
-        // The reviewed plan is authoritative: upload exactly the roots the
-        // analysis covered, not whatever is included in the sidebar now — a
-        // root toggled on after review must not upload unreviewed files, and
-        // one toggled off must not silently drop reviewed ones. All of the
-        // plan's roots still on record must be reachable before anything is
-        // sent: a partial upload recorded as completed would leave approved
-        // files behind silently. (A root the user *removed* after review is
-        // gone from tracking entirely — deliberate, not a reachability gap.)
-        let runRootIds = Set(run.rootIds)
-        let roots = try store.allRoots().filter { root in
-            root.id.map(runRootIds.contains) ?? false
-        }
+        // Upload scope is the reviewed plan narrowed by the live checkboxes:
+        // roots the analysis covered AND still included. A root checked
+        // after review must not upload unreviewed files; one unchecked after
+        // review is the user taking it out of this upload — dropping reviewed
+        // files can never send anything unreviewed, and its rows stay
+        // pending for a later plan. Every root in that scope must be
+        // reachable before anything is sent: a partial upload recorded as
+        // completed would leave approved files behind silently. (A root the
+        // user *removed* after review is gone from tracking entirely.)
+        let roots = try Self.uploadScope(of: run, in: store.allRoots())
+        guard !roots.isEmpty else { throw SyncEngineError.noIncludedRoots }
         let unreachable = roots.filter { !reader.directoryExists(atPath: $0.path) }
         guard unreachable.isEmpty else {
             throw SyncEngineError.unreachableRunRoots(paths: unreachable.map(\.path))
@@ -536,6 +535,16 @@ public actor SyncEngine {
         } catch {
             try? finishUploadRun(run: run, runId: runId, rootIds: rootIds, outcome: .failed)
             throw error
+        }
+    }
+
+    /// The roots an upload of `run` covers: those the analysis recorded that
+    /// are still included now. Shared with the app so the Upload button's
+    /// count matches what `runUpload` sends.
+    public static func uploadScope(of run: RunRecord, in roots: [Root]) -> [Root] {
+        let runRootIds = Set(run.rootIds)
+        return roots.filter { root in
+            root.included && (root.id.map(runRootIds.contains) ?? false)
         }
     }
 

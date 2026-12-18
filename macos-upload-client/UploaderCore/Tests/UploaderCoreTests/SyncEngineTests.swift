@@ -572,9 +572,6 @@ private func assetJSON(id: String, checksumB64: String) -> String {
         try env.store.markHashed(
             record.id!, sha256: Data(SHA256.hash(data: Data("zzzz".utf8)))
         )
-        // And the analyzed root is unchecked after review: its reviewed files
-        // must still upload — the plan, not the live flags, is the scope.
-        try env.store.setRootIncluded(env.root.id!, included: false)
 
         let result = try await engine.runUpload(continuing: analysis.runId)
 
@@ -584,6 +581,88 @@ private func assetJSON(id: String, checksumB64: String) -> String {
             try env.store.hashedPendingFiles(rootIds: [other.id!]).map(\.relPath)
                 == ["late.jpg"]
         )
+    }
+
+    @Test func uploadSkipsAnalyzedRootUncheckedAfterReview() async throws {
+        defer { EngineTestStub.reset() }
+        let env = try makeEnv()
+        try writeAged(env.dir, "a.jpg", "aaa")
+        let secondDir = try TempDir()
+        try FileManager.default.setAttributes(
+            [.modificationDate: Date().addingTimeInterval(-3600)],
+            ofItemAtPath: secondDir.write("b.jpg", Data("bbbb".utf8)).path
+        )
+        let second = try env.store.addRoot(path: secondDir.url.path)
+        installRoutes(env) { _ in
+            .json(200, #"{"assets": []}"#)
+        } upload: { _, _ in
+            .json(201, assetJSON(id: "asset_a", checksumB64: sha256B64("aaa")))
+        }
+
+        let engine = env.engine()
+        let analysis = try await engine.runAnalysis()
+        #expect(analysis.counters.toUpload == 2)
+
+        // Both roots were reviewed; the user unchecks one before uploading.
+        // The upload covers only the still-checked root, and the unchecked
+        // root's files stay pending for a later plan.
+        try env.store.setRootIncluded(second.id!, included: false)
+        let run = try #require(try env.store.run(id: analysis.runId))
+        #expect(
+            SyncEngine.uploadScope(of: run, in: try env.store.allRoots()).map(\.id)
+                == [env.root.id]
+        )
+
+        let result = try await engine.runUpload(continuing: analysis.runId)
+
+        #expect(result.uploaded == 1)
+        #expect(env.bodies(for: "/api/assets").count == 1)
+        #expect(
+            try env.store.hashedPendingFiles(rootIds: [second.id!]).map(\.relPath)
+                == ["b.jpg"]
+        )
+    }
+
+    @Test func uploadWithEveryPlanRootUncheckedSendsNothing() async throws {
+        defer { EngineTestStub.reset() }
+        let env = try makeEnv()
+        try writeAged(env.dir, "a.jpg", "aaa")
+        installRoutes(env)
+        let engine = env.engine()
+        let analysis = try await engine.runAnalysis()
+
+        try env.store.setRootIncluded(env.root.id!, included: false)
+        await #expect(throws: SyncEngineError.noIncludedRoots) {
+            _ = try await engine.runUpload(continuing: analysis.runId)
+        }
+        #expect(env.bodies(for: "/api/assets").isEmpty)
+    }
+
+    @Test func uncheckedUnreachablePlanRootDoesNotBlockUpload() async throws {
+        defer { EngineTestStub.reset() }
+        let env = try makeEnv()
+        try writeAged(env.dir, "a.jpg", "aaa")
+        let secondDir = try TempDir()
+        try FileManager.default.setAttributes(
+            [.modificationDate: Date().addingTimeInterval(-3600)],
+            ofItemAtPath: secondDir.write("b.jpg", Data("bbbb".utf8)).path
+        )
+        let second = try env.store.addRoot(path: secondDir.url.path)
+        installRoutes(env) { _ in
+            .json(200, #"{"assets": []}"#)
+        } upload: { _, _ in
+            .json(201, assetJSON(id: "asset_a", checksumB64: sha256B64("aaa")))
+        }
+        let engine = env.engine()
+        let analysis = try await engine.runAnalysis()
+
+        // The second root unmounts, but the user also unchecked it: it is
+        // out of scope, so it must not abort the upload of the other root.
+        try env.store.setRootIncluded(second.id!, included: false)
+        try FileManager.default.removeItem(at: secondDir.url)
+
+        let result = try await engine.runUpload(continuing: analysis.runId)
+        #expect(result.uploaded == 1)
     }
 
     @Test func uploadThrowsWhenRunRootsAreUnreachable() async throws {
