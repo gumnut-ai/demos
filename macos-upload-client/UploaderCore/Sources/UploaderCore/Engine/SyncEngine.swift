@@ -335,6 +335,14 @@ public actor SyncEngine {
         hashedBytesCount = 0
         totalHashFiles = totals.files
         totalHashBytes = totals.bytes
+        // Report the starting totals so the UI can show the full count before
+        // the first file finishes.
+        emit(
+            .hashProgress(
+                hashedFiles: 0, totalFiles: totalHashFiles,
+                hashedBytes: 0, totalBytes: totalHashBytes
+            )
+        )
 
         while true {
             try Task.checkCancellation()
@@ -488,6 +496,9 @@ public actor SyncEngine {
         fatalUploadError = nil
         uploadTotalFiles = try store.pendingUploadTotals(rootIds: rootIds).files
         emit(.phase(.uploading))
+        // Report the starting total so the UI can show the full count before
+        // the first (possibly large) file finishes.
+        emit(.uploadProgress(completed: 0, total: uploadTotalFiles, bytesUploaded: 0))
 
         do {
             var cursor: Store.PendingCursor?

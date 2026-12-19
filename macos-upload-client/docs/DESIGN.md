@@ -270,6 +270,8 @@ screen; per-run history in the history view.
    checkboxes, the upload button.
 3. **Activity** — per-phase progress (scan / hash / check / upload),
    per-file feed, cancel (safe at any point; all state is in SQLite).
+   While hashing or uploading, the Dock icon's badge counts down the
+   files left in that phase.
 4. **History** — past runs and their counters.
 5. **Settings** (standard macOS Settings window, ⌘,) — server base URL
    (default `https://api.gumnut.ai`, for self-hosted or staging

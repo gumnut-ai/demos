@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import Observation
 import UploaderCore
@@ -53,6 +54,15 @@ final class AppModel {
     private(set) var phase: SyncPhase?
     private(set) var statusLine = ""
     private(set) var fractionComplete: Double?
+    /// Files left to hash or upload in the current phase, shown as a badge
+    /// on the Dock icon. Nil outside those phases; the badge hides at zero.
+    private(set) var filesRemaining: Int? {
+        didSet {
+            guard filesRemaining != oldValue else { return }
+            NSApplication.shared.dockTile.badgeLabel =
+                filesRemaining.flatMap { $0 > 0 ? $0.formatted() : nil }
+        }
+    }
     private(set) var issues: [String] = []
     private(set) var lastAnalysis: AnalysisResult?
     private(set) var lastUpload: UploadResult?
@@ -518,6 +528,7 @@ final class AppModel {
         issues = []
         statusLine = "Starting…"
         fractionComplete = nil
+        filesRemaining = nil
         activeUploads = []
         uploadSpeedText = nil
         speedSamples = []
@@ -553,6 +564,7 @@ final class AppModel {
                 self.activityToken = nil
             }
             self.isRunning = false
+            self.filesRemaining = nil
             self.activeUploads = []
             self.uploadSpeedText = nil
             self.refresh()
@@ -634,6 +646,8 @@ final class AppModel {
         case .phase(let phase):
             self.phase = phase
             statusLine = Self.phaseDescription(phase)
+            // Each counting phase reports its own starting total right away.
+            filesRemaining = nil
             if phase != .hashing && phase != .uploading {
                 fractionComplete = nil
             }
@@ -642,6 +656,7 @@ final class AppModel {
             scheduleLiveRefresh()
         case .hashProgress(let files, let totalFiles, let bytes, let totalBytes):
             fractionComplete = totalBytes > 0 ? Double(bytes) / Double(totalBytes) : nil
+            filesRemaining = max(0, totalFiles - files)
             statusLine =
                 "Hashing \(files.formatted()) of \(Self.pluralize(totalFiles, "file")) "
                 + "(\(Self.bytesText(bytes)) of \(Self.bytesText(totalBytes)))"
@@ -652,6 +667,7 @@ final class AppModel {
             scheduleLiveRefresh()
         case .uploadProgress(let completed, let total, let bytes):
             fractionComplete = total > 0 ? Double(completed) / Double(total) : nil
+            filesRemaining = max(0, total - completed)
             statusLine =
                 "Uploading \(completed.formatted()) of \(total.formatted()) "
                 + "(\(Self.bytesText(bytes)))"
